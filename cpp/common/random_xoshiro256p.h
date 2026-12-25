@@ -32,7 +32,10 @@ private:
         return (x << k) | (x >> (64 - k));
     }
 public:
-    uint64_t max_value = (uint64_t) 1 << 53;
+    // static: as a data member it made the object 136 bytes long, so in the per-thread array
+    // g->rngs the max_value read by thread i shared a cache line with the state written by
+    // thread i+1 on every next() (false sharing on every operation of the benchmark loop)
+    static constexpr uint64_t max_value = (uint64_t) 1 << 53;
 
     void setSeed(uint64_t seed) {
         InitSplitMixer subseedGenerator (seed);
