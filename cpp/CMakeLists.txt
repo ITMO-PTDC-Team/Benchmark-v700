@@ -54,7 +54,10 @@ endif()
 if(SANITIZE)
     list(APPEND compilerOptions -fsanitize=undefined,address)
     list(APPEND linkerOptions -fsanitize=undefined,address -static-libasan)
+    # -fno-sanitize=bool: with the bool check, GCC 13 reads a volatile bool only once in a spin
+    # loop such as "while (!is_started_) {}" (Timer::start), so every run hangs
     list(APPEND compilerOptions
+    -fno-sanitize=bool
     -fno-sanitize-recover=all
     -fno-optimize-sibling-calls
     -fno-omit-frame-pointer

@@ -602,6 +602,15 @@ private:
     // TODO: implement more efficient memoization of each individual stat_metrics computation, below, so there are no duplicate computations, and no unnecessary computations
     // TODO: use a supplied predicate to ignore certain values, or make a distinction between initialized and uninitialized fields (currently it's just ignoring 0)
 
+    // variance += (x - avg)^2, computed in double and saturated at the maximum of T: for long long
+    // stats that hold clock values (timersplit_epoch is set to get_server_clock() in all 512 thread
+    // slots), the sum of squares exceeds the range of long long (signed overflow, found by UBSan)
+    template<typename T>
+    static void add_sq_dev(T& variance, const T x, const T avg) {
+        const double v = (double) variance + GSTATS_SQ((double) x - (double) avg);
+        variance = (v >= (double) std::numeric_limits<T>::max()) ? std::numeric_limits<T>::max() : (T) v;
+    }
+
     template<typename T>
     stat_metrics<T> *compute_stat_metrics_total(const gstats_stat_id id) {
         stat_metrics<T> *results = new stat_metrics<T>[1];
@@ -632,7 +641,7 @@ private:
             auto data = thread_data[tid].get_ptr<T>(id);
             for (int ix = 0; ix < size; ++ix) {
                 if (data[ix] == 0) continue;
-                results[0].variance += GSTATS_SQ(data[ix] - results[0].avg);
+                add_sq_dev(results[0].variance, data[ix], results[0].avg);
             }
         }
 
@@ -680,7 +689,7 @@ private:
                 if (ix >= size) continue;
                 auto data = thread_data[tid].get_ptr<T>(id);
                 if (data[ix] == 0) continue;
-                results[ix].variance += GSTATS_SQ(data[ix] - results[ix].avg);
+                add_sq_dev(results[ix].variance, data[ix], results[ix].avg);
             }
             if (results[ix].cnt > 1) results[ix].stdev = sqrt(results[ix].variance) / (results[ix].cnt - 1);
         }
@@ -714,7 +723,7 @@ private:
             auto data = thread_data[tid].get_ptr<T>(id);
             for (int ix = 0; ix < thread_data[tid].size[id]; ++ix) {
                 if (data[ix] == 0) continue;
-                results[tid].variance += GSTATS_SQ(data[ix] - results[tid].avg);
+                add_sq_dev(results[tid].variance, data[ix], results[tid].avg);
             }
             if (results[tid].cnt > 1) results[tid].stdev = sqrt(results[tid].variance) / (results[tid].cnt - 1);
         }
